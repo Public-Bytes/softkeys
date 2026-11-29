@@ -116,7 +116,7 @@ The speech model benchmark in `bench/dictation/` needs the sherpa-onnx Linux JNI
 
 ### Dictation keyboard
 
-The microphone key turns the keyboard into the dictation keyboard and starts recording. The dictation keyboard is a panel drawn by the same `KeyboardView`. It is shorter than the letter keyboard and has three rows:
+Holding the suggestion bar microphone (`inline:mic`) turns the keyboard into the dictation keyboard and starts recording. A tap records with the keys showing instead (`inlineDictation`). During that recording, `inline:panel` moves the open session to the dictation keyboard, and on the dictation keyboard the keyboard button moves an open session back to the suggestion bar. Neither switch stops the recording. The bottom row of the keys has a period key where the microphone used to be. The dictation keyboard is a panel drawn by the same `KeyboardView`. It is shorter than the letter keyboard and has three rows:
 
 1. A hint on the left and the Clean or Verbatim style on the right. While recording, the hint becomes a red dot and a timer.
 2. A recessed well. When idle, it holds a row of dots and the Dictate button. While recording, it holds Cancel (×), the level meter, and Done. While transcribing, Done shows a spinner. A message with a button replaces the well's contents when the microphone permission is missing, when no engine can run, or after an error.
@@ -189,7 +189,7 @@ Older Android versions and providers that reject or end the segmented request us
 | `keyPopups` | `true` | Enlarged character preview. |
 | `holdDuration` | `300` | Hold delay in milliseconds, bounded to 150 through 1000. |
 | `learnedWords` | empty | Words the user kept after a correction. At most 2000 words, never from password fields. |
-| `dictationKeyboard` | `false` | Show the dictation keyboard in place of the keys. The microphone key turns it on and the keyboard button turns it off. |
+| `dictationKeyboard` | `false` | Show the dictation keyboard in place of the keys. Holding the suggestion bar microphone, or the hide-keys button during a recording, turns it on. The keyboard button turns it off. |
 | `dictationEngine` | `system` | `device` for on-device dictation when a model is downloaded, or `system` for the phone speech service. |
 | `speechModel` | `accurate` | `accurate` for Parakeet TDT or `fast` for the streaming FastConformer model, when both are downloaded. |
 | `dictationCleanup` | `true` | The style for on-device dictation. `true` is Clean and `false` is Verbatim. |

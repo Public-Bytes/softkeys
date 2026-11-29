@@ -243,7 +243,7 @@ public class MainActivity extends Activity {
 
     private void dictationSettings(){
         section("Dictation");
-        note("Tap the microphone on the keys for the dictation keyboard, or the microphone in the suggestion bar to dictate with the keys showing. Password, number, and private fields always show the keys.");
+        note("Tap the microphone in the suggestion bar to dictate with the keys showing, or hold it for the dictation keyboard without keys. You can switch between them while recording. Password, number, and private fields always show the keys.");
         String[] engines={"On-device","Phone service"};String[] engineIds={"device","system"};
         engineValue=pickerRow("Speech recognition","On-device keeps audio on this phone. The phone speech service may send audio to its provider.",engines,
             ()->"device".equals(prefs.getString("dictationEngine","system"))?0:1,which->prefs.edit().putString("dictationEngine",engineIds[which]).apply());

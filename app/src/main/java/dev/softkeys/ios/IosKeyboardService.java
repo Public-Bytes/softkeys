@@ -286,7 +286,7 @@ public class IosKeyboardService extends InputMethodService {
     }
     private void erase(){
         if(decodingGlide){pendingActions.add(this::erase);return;}
-        if(emojiSearching){if(!emojiQuery.isEmpty())emojiQuery=emojiQuery.substring(0,emojiQuery.offsetByCodePoints(emojiQuery.length(),-1));keyboard.invalidateHeader();return;}
+        if(emojiSearching){if(!emojiQuery.isEmpty())emojiQuery=emojiQuery.substring(0,emojiQuery.offsetByCodePoints(emojiQuery.length(),-1));emojiQueryChanged();return;}
         InputConnection ic=getCurrentInputConnection();if(ic==null)return;
         if(correctionOriginal!=null&&caret==correctionCaret&&before.toString().endsWith(correctionReplacement)){
             String original=correctionOriginal;int count=correctionReplacement.length();clearCorrection();
@@ -324,7 +324,7 @@ public class IosKeyboardService extends InputMethodService {
         cancelRecording();
         if(decodingGlide){pendingActions.add(()->typeLetter(text,x,y));return;}
         lastShift=lastSpace=0;
-        if(emojiSearching){emojiQuery+=text.toLowerCase(Locale.US);keyboard.invalidateHeader();return;}
+        if(emojiSearching){emojiQuery+=text.toLowerCase(Locale.US);emojiQueryChanged();return;}
         if(prefix().isEmpty()){tapLetters.setLength(0);tapPoints.clear();}
         tapLetters.append(text.toLowerCase(Locale.US));tapPoints.add(x);tapPoints.add(y);
         commit(text);
@@ -437,6 +437,8 @@ public class IosKeyboardService extends InputMethodService {
     private void drainPendingActions(){while(!decodingGlide&&!pendingActions.isEmpty())pendingActions.removeFirst().run();}
     private String actionLabel(){EditorInfo e=getCurrentInputEditorInfo();if(emojiSearching)return "search";if(e==null||(e.imeOptions&EditorInfo.IME_FLAG_NO_ENTER_ACTION)!=0)return "Return";return switch(e.imeOptions&EditorInfo.IME_MASK_ACTION){case EditorInfo.IME_ACTION_GO->"go";case EditorInfo.IME_ACTION_SEARCH->"search";case EditorInfo.IME_ACTION_SEND->"send";case EditorInfo.IME_ACTION_NEXT->"next";case EditorInfo.IME_ACTION_DONE->"done";default->"Return";};}
     private void searchEmoji(){emojiSearching=true;emoji=false;symbols=false;updateShift();rebuild();}
+    /** The live results row follows every change to the emoji search. */
+    private void emojiQueryChanged(){if(keyboard!=null)keyboard.arrange();}
     private void showEmojiResults(){emojiSearching=false;emoji=true;emojiPage=0;rebuild();}
     private void press(String value){
         if(value.startsWith("dict:")){pressPanel(value);return;}
@@ -445,7 +447,7 @@ public class IosKeyboardService extends InputMethodService {
         if(undoText!=null){undoText=null;if(keyboard!=null)keyboard.panelChanged();}
         if(!value.startsWith("suggest:"))cancelRecording();
         if(decodingGlide){pendingActions.add(()->press(value));return;}
-        if(value.startsWith("text:")){String text=value.substring(5);lastShift=lastSpace=0;if(emojiSearching){emojiQuery+=text.toLowerCase(Locale.US);keyboard.invalidateHeader();}else commit(text);return;}
+        if(value.startsWith("text:")){String text=value.substring(5);lastShift=lastSpace=0;if(emojiSearching){emojiQuery+=text.toLowerCase(Locale.US);emojiQueryChanged();}else commit(text);return;}
         if(value.startsWith("suggest:")){chooseSuggestion(Integer.parseInt(value.substring(8)));return;}
         if(value.startsWith("cat:")){emojiCategory=Integer.parseInt(value.substring(4));emojiPage=0;emojiQuery="";rebuild();return;}
         if(value.startsWith("em:")){String text=value.substring(3);commit(text);if(emojiCatalog!=null)emojiCatalog.used(text,prefs);return;}
@@ -461,9 +463,11 @@ public class IosKeyboardService extends InputMethodService {
             case "emojiprev":keyboard.settlePage(-1);return;
             case "emojisearch":searchEmoji();return;
             case "emojidone":showEmojiResults();return;
+            case "emojicancel":emojiSearching=false;emoji=true;emojiQuery="";emojiPage=0;rebuild();return;
+            case "emojiclear":emojiQuery="";emojiPage=0;if(emojiSearching)emojiQueryChanged();else rebuild();return;
             case "emojiquery":return;
             case "space":{
-                if(emojiSearching){emojiQuery+=" ";keyboard.invalidateHeader();return;}
+                if(emojiSearching){emojiQuery+=" ";emojiQueryChanged();return;}
                 long now=SystemClock.uptimeMillis();int n=before.length();
                 // A space after a symbol or a number returns to the letters, as on iOS.
                 boolean wasSymbols=symbols;
@@ -483,7 +487,7 @@ public class IosKeyboardService extends InputMethodService {
             default:{
                 lastShift=lastSpace=0;
                 String text=!symbols&&!emoji&&shift?value.toUpperCase(Locale.US):value;
-                if(emojiSearching){emojiQuery+=text.toLowerCase(Locale.US);keyboard.invalidateHeader();return;}
+                if(emojiSearching){emojiQuery+=text.toLowerCase(Locale.US);emojiQueryChanged();return;}
                 // Punctuation ends a word on every layout, so the word before it is corrected.
                 boolean ending=text.length()==1&&".,!?;:)]}\"".contains(text);
                 // Punctuation right after an added space replaces that space.
@@ -548,6 +552,13 @@ public class IosKeyboardService extends InputMethodService {
      */
     private void leaveDictationKeyboard(){
         prefs.edit().putBoolean("dictationKeyboard",false).apply();
+        // A recording in progress keeps going in the suggestion bar, above the keys.
+        if(dictation!=null&&!dictationFinishing){
+            inlineDictation=true;
+            updatePanel();updateShift();rebuild();
+            announce("Recording with keys");
+            return;
+        }
         if(dictation!=null){dictationHandoff=true;decodingGlide=true;stopDictation();}
         clearNotice();SpeechEngine.keep(false);
         updatePanel();updateShift();refreshSuggestions();rebuild();readClipboardSuggestion();
@@ -751,6 +762,16 @@ public class IosKeyboardService extends InputMethodService {
                 panelChanged();
             }
             case "inline:cancel"->{if(dictation!=null&&inlineDictation){cancelDictation();announce("Dictation cancelled");}}
+            case "inline:panel"->{
+                // Hide the keys and keep recording on the dictation keyboard.
+                if(dictation==null||!inlineDictation||dictationFinishing)return;
+                prefs.edit().putBoolean("dictationKeyboard",true).apply();
+                inlineDictation=false;
+                dismissClipboardSuggestion();clearCorrection();glideLength=0;
+                symbols=second=emoji=emojiSearching=false;emojiQuery="";
+                updatePanel();rebuild();preparePanel();
+                announce("Recording without keys");
+            }
             case "inline:done"->{if(dictation!=null&&inlineDictation&&!dictationFinishing)stopDictation();}
             case "inline:undo"->{
                 String text=undoText;undoText=null;panelChanged();
@@ -771,7 +792,7 @@ public class IosKeyboardService extends InputMethodService {
         LinearLayout row=new LinearLayout(this);row.setPadding(dp(4),dp(4),dp(4),dp(4));android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();bg.setColor(special);bg.setCornerRadius(dp(10));row.setBackground(bg);
         HorizontalScrollView scroll=new HorizontalScrollView(this);scroll.setHorizontalScrollBarEnabled(false);scroll.addView(row);
         PopupWindow popup=new PopupWindow(scroll,Math.min(dp(values.size()*40+8),keyboard.getWidth()-dp(12)),dp(58),true);popup.setBackgroundDrawable(bg);popup.setElevation(dp(6));
-        for(String text:values){TextView button=new TextView(this);button.setText(text);button.setTextColor(foreground);button.setTextSize(25);button.setGravity(Gravity.CENTER);button.setContentDescription(text);row.addView(button,new LinearLayout.LayoutParams(dp(40),-1));button.setOnClickListener(v->{if(replace)erase();if(emojiSearching){emojiQuery+=text;keyboard.invalidateHeader();}else commit(text);if(emoji&&emojiCatalog!=null)emojiCatalog.used(text,prefs);popup.dismiss();});}
+        for(String text:values){TextView button=new TextView(this);button.setText(text);button.setTextColor(foreground);button.setTextSize(25);button.setGravity(Gravity.CENTER);button.setContentDescription(text);row.addView(button,new LinearLayout.LayoutParams(dp(40),-1));button.setOnClickListener(v->{if(replace)erase();if(emojiSearching){emojiQuery+=text;emojiQueryChanged();}else if(text.length()==1&&".,!?;:'".contains(text))press(text);else commit(text);if(emoji&&emojiCatalog!=null)emojiCatalog.used(text,prefs);popup.dismiss();});}
         int[] xy=new int[2];keyboard.getLocationInWindow(xy);popup.showAtLocation(keyboard,Gravity.TOP|Gravity.CENTER_HORIZONTAL,0,Math.max(dp(8),xy[1]+(int)key.box.top-dp(60)));
     }
 
@@ -825,7 +846,7 @@ public class IosKeyboardService extends InputMethodService {
             panelWidth=wide?Math.min(contentWidth,dp(640)):contentWidth;panelLeft=(width-panelWidth)/2;
             // The dictation panel is shorter than the letters, so more of the app stays visible.
             int height=dictationPanel?Math.round(panelTopH+panelWellH+rowH+navBottom+dp(4))
-                :Math.round(suggestionH+rowH*(4+numberRowOffset())+(emoji?categoryH:0)+navBottom+dp(4));
+                :Math.round(suggestionH+searchH()+rowH*(4+numberRowOffset())+(emoji?categoryH:0)+navBottom+dp(4));
             setMeasuredDimension((int)width,height);
             if(wasWide!=wide)palette();
             if(layoutWidth!=(int)width||layoutHeight!=height){
@@ -838,13 +859,29 @@ public class IosKeyboardService extends InputMethodService {
             hidePreview();
             keys.clear();if(width<=0)return;
             if(dictationPanel){arrangePanel();invalidate();sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED);return;}
-            if(emojiSearching){keys.add(new Key("emojiquery",0,0,width*.8f,suggestionH,true));keys.add(new Key("emojidone",width*.8f,0,width,suggestionH,true));}
+            if(emojiSearching){
+                // A search field with Cancel, and below it a row of live results above the letters.
+                float cancel=width-dp(84);
+                keys.add(new Key("emojiquery",0,0,cancel,suggestionH,true));
+                if(!emojiQuery.isEmpty())keys.add(new Key("emojiclear",cancel-dp(44),0,cancel,suggestionH,true));
+                keys.add(new Key("emojicancel",cancel,0,width,suggestionH,true));
+                visibleEmoji=emojiCatalog==null?Collections.emptyList():emojiCatalog.select(0,emojiQuery,prefs);
+                int cols=Math.max(6,(int)(contentWidth/dp(44)));
+                // Before typing, the row shows recent emoji, filled up with common smileys.
+                if(emojiQuery.isEmpty()&&emojiCatalog!=null&&visibleEmoji.size()<cols){
+                    List<EmojiCatalog.Item> filled=new ArrayList<>(visibleEmoji);
+                    for(EmojiCatalog.Item item:emojiCatalog.select(1,"",prefs)){if(filled.size()>=cols)break;boolean seen=false;for(EmojiCatalog.Item f:filled)seen|=f.emoji.equals(item.emoji);if(!seen)filled.add(item);}
+                    visibleEmoji=filled;
+                }
+                for(int i=0;i<cols&&i<visibleEmoji.size();i++){EmojiCatalog.Item item=visibleEmoji.get(i);keys.add(new Key("em:"+item.emoji,contentLeft+contentWidth*i/cols,suggestionH,contentLeft+contentWidth*(i+1)/cols,suggestionH*2,false));}
+            }
             else if(!numeric&&!emoji&&allowPredictions){
                 // The microphone sits at the right end of the suggestion bar when the field allows dictation.
                 float strip=fieldAllowsDictation()?width-dp(46):width;
                 for(int i=0;i<3;i++)keys.add(new Key("suggest:"+i,strip*i/3,0,strip*(i+1)/3,suggestionH,true));
                 if(strip<width){
                     keys.add(new Key("inline:mic",strip,0,width,suggestionH,true));
+                    keys.add(new Key("inline:panel",width-dp(138),0,width-dp(92),suggestionH,true));
                     keys.add(new Key("inline:cancel",width-dp(92),0,width-dp(46),suggestionH,true));
                     keys.add(new Key("inline:done",width-dp(46),0,width,suggestionH,true));
                     keys.add(new Key("inline:undo",0,0,strip,suggestionH,true));
@@ -852,14 +889,16 @@ public class IosKeyboardService extends InputMethodService {
             }
             if(numeric){float w=Math.min(width,dp(420)),l=(width-w)/2;row(new String[]{"1","2","3"},0,l,w,null);row(new String[]{"4","5","6"},1,l,w,null);row(new String[]{"7","8","9"},2,l,w,null);row(new String[]{".","0","delete","return"},3,l,w,null);}
             else if(emoji){
-                keys.add(new Key("emojisearch",0,0,width,suggestionH,true));
+                // The search field above the grid. After a search, × beside it returns to the categories.
+                keys.add(new Key("emojisearch",0,0,emojiQuery.isEmpty()?width:width-dp(48),suggestionH,true));
+                if(!emojiQuery.isEmpty())keys.add(new Key("emojiclear",width-dp(48),0,width,suggestionH,true));
                 visibleEmoji=emojiCatalog==null?Collections.emptyList():emojiCatalog.select(emojiCategory,emojiQuery,prefs);
                 int cols=Math.max(7,(int)(contentWidth/dp(45))),pageSize=cols*3;emojiCols=cols;emojiPageSize=pageSize;emojiPages=Math.max(1,(visibleEmoji.size()+pageSize-1)/pageSize);emojiPage=Math.max(0,Math.min(emojiPage,emojiPages-1));int offset=emojiPage*pageSize;
                 for(int i=0;i<pageSize&&i+offset<visibleEmoji.size();i++){EmojiCatalog.Item item=visibleEmoji.get(i+offset);keys.add(new Key("em:"+item.emoji,contentLeft+contentWidth*(i%cols)/cols,suggestionH+(i/cols)*rowH,contentLeft+contentWidth*((i%cols)+1)/cols,suggestionH+(i/cols+1)*rowH,false));}
                 float top=suggestionH+rowH*3;for(int i=0;i<EmojiCatalog.NAMES.length;i++)keys.add(new Key("cat:"+i,width*i/10,top,width*(i+1)/10,top+categoryH,true));
                 rowAt(new String[]{"ABC","emojiprev","emojinext","space","delete","return"},top+categoryH,contentLeft,contentWidth,new float[]{1.5f,1,1,3.5f,1.5f,1.5f});
             }else{
-                if(numberRowOffset()>0)rowAt(chars("1234567890"),suggestionH,contentLeft,contentWidth,null);
+                if(numberRowOffset()>0)rowAt(chars("1234567890"),suggestionH+searchH(),contentLeft,contentWidth,null);
                 if(!symbols){
                     row(chars("qwertyuiop"),0,contentLeft,contentWidth,null);
                     row(chars("asdfghjkl"),1,contentLeft+contentWidth*.05f,contentWidth*.9f,null);
@@ -869,7 +908,7 @@ public class IosKeyboardService extends InputMethodService {
                     row(second?new String[]{"_","\\","|","~","<",">","€","£","¥","•"}:numberRowOffset()>0?new String[]{"-","/",":",";","[","]","+","=","_","\""}:new String[]{"-","/",":",";","(",")","$","&","@","\""},1,contentLeft,contentWidth,null);
                     row(new String[]{"more",".",",","?","!","'","delete"},2,contentLeft,contentWidth,new float[]{1.7f,1,1,1,1,1,1.5f});
                 }
-                row(new String[]{"emoji",symbols?"ABC":"123","space","voice","return"},3,contentLeft,contentWidth,wide?new float[]{.7f,1.5f,5.6f,.7f,1.5f}:new float[]{1.1f,2,3.8f,1.1f,2});
+                row(new String[]{"emoji",symbols?"ABC":"123","space",".","return"},3,contentLeft,contentWidth,wide?new float[]{.7f,1.5f,5.6f,.7f,1.5f}:new float[]{1.1f,2,3.8f,1.1f,2});
             }
             if(!symbols&&!emoji&&!numeric&&!emojiSearching||letterLayout==null&&!numeric&&!emoji){
                 Map<Character,float[]> centers=new HashMap<>();
@@ -907,7 +946,9 @@ public class IosKeyboardService extends InputMethodService {
         }
         private String[] chars(String text){String[] a=new String[text.length()];for(int i=0;i<a.length;i++)a[i]=text.substring(i,i+1);return a;}
         private int numberRowOffset(){return wide&&!numeric&&!emoji&&prefs.getBoolean("tabletNumberRow",true)?1:0;}
-        private void row(String[] labels,int n,float x,float w,float[] weights){rowAt(labels,suggestionH+(n+numberRowOffset())*rowH,x,w,weights);}
+        private void row(String[] labels,int n,float x,float w,float[] weights){rowAt(labels,suggestionH+searchH()+(n+numberRowOffset())*rowH,x,w,weights);}
+        /** The live emoji results row, shown only while searching emoji. */
+        private float searchH(){return emojiSearching?suggestionH:0;}
         private void rowAt(String[] labels,float y,float x,float w,float[] weights){
             float total=0;for(int i=0;i<labels.length;i++)total+=weights==null?1:weights[i];
             for(int i=0;i<labels.length;i++){float end=x+w*(weights==null?1:weights[i])/total;String s=labels[i];keys.add(new Key(s,x,y,end,y+rowH,s.length()>1&&!s.equals("space")));x=end;}
@@ -927,7 +968,7 @@ public class IosKeyboardService extends InputMethodService {
                 boolean recording=inlineRecording(),undo=!recording&&undoText!=null;
                 switch(v){
                     case "inline:mic":return !recording;
-                    case "inline:cancel":case "inline:done":return recording;
+                    case "inline:cancel":case "inline:done":case "inline:panel":return recording;
                     case "inline:undo":return undo;
                     default:if(recording||undo)return false;
                 }
@@ -950,18 +991,18 @@ public class IosKeyboardService extends InputMethodService {
             if(k.value.startsWith("suggest:")){int i=Integer.parseInt(k.value.substring(8));if(clipboardVisible())return i==0?"Paste "+clipboardPreview:i==2?"Dismiss clipboard suggestion":"";return i>=suggestions.length?"":i==0&&correctionPending?"\""+suggestions[i]+"\"":suggestions[i];}
             if(k.value.startsWith("em:"))return k.value.substring(3);
             if(k.value.startsWith("cat:"))return EmojiCatalog.ICONS[Integer.parseInt(k.value.substring(4))];
-            return switch(k.value){case "shift"->caps?"Caps lock":"Shift";case "delete"->"Delete";case "space"->"Space";case "emoji"->"Emoji";case "voice"->"Start dictation";case "inline:mic"->"Dictate with the keyboard showing";case "inline:cancel"->"Cancel dictation";case "inline:done"->dictationFinishing?"Transcribing":"Done";case "inline:undo"->"Undo dictation";
+            return switch(k.value){case "shift"->caps?"Caps lock":"Shift";case "delete"->"Delete";case "space"->"Space";case "emoji"->"Emoji";case "voice"->"Start dictation";case "inline:mic"->"Dictate with the keyboard showing. Hold for the dictation keyboard";case "inline:panel"->"Hide keys and keep recording";case "inline:cancel"->"Cancel dictation";case "inline:done"->dictationFinishing?"Transcribing":"Done";case "inline:undo"->"Undo dictation";
                 case "dict:style"->"Dictation style, "+(prefs.getBoolean("dictationCleanup",true)?"Clean":"Verbatim");
                 case "dict:start"->"Dictate";
                 case "dict:action"->panelNotice==null?actionText():panelNotice+" "+actionText();
                 case "dict:cancel"->"Cancel dictation";
                 case "dict:done"->dictationFinishing?"Transcribing":"Done";
-                case "dict:keys"->"Show keyboard";case "return"->actionLabel();case "more"->second?"123":"#+=";case "emojinext"->"›";case "emojiprev"->"‹";case "emojisearch"->(emojiQuery.isEmpty()?EmojiCatalog.NAMES[emojiCategory]:"\""+emojiQuery+"\"")+"   "+(emojiPage+1)+"/"+emojiPages+"   ⌕";case "emojiquery"->emojiQuery.isEmpty()?"Search emoji":emojiQuery;case "emojidone"->"Search";default->!symbols&&!emoji&&shift?k.value.toUpperCase(Locale.US):k.value;};
+                case "dict:keys"->"Show keyboard";case "return"->actionLabel();case "more"->second?"123":"#+=";case "emojinext"->"›";case "emojiprev"->"‹";case "emojisearch"->emojiQuery.isEmpty()?"Search Emoji":emojiQuery;case "emojiquery"->emojiQuery.isEmpty()?"Search Emoji":emojiQuery;case "emojidone"->"Search";case "emojicancel"->"Cancel";case "emojiclear"->"×";default->!symbols&&!emoji&&shift?k.value.toUpperCase(Locale.US):k.value;};
         }
         @Override protected void onDraw(Canvas canvas){
             super.onDraw(canvas);canvas.save();canvas.clipPath(surface);paint.setColor(background);paint.setAlpha(255);paint.setStyle(Paint.Style.FILL);canvas.drawPath(surface,paint);paint.setTypeface(normal);
             if(dictationPanel)drawPanel(canvas);
-            else if(inlineRecording())drawRibbon(canvas,dp(16),width-dp(104),suggestionH/2,suggestionH-dp(12),stage(),SystemClock.uptimeMillis());
+            else if(inlineRecording())drawRibbon(canvas,dp(16),width-dp(150),suggestionH/2,suggestionH-dp(12),stage(),SystemClock.uptimeMillis());
             boolean sliding=emoji&&emojiOffset!=0;
             for(Key k:keys){
                 if(sliding&&k.value.startsWith("em:"))continue;
@@ -975,6 +1016,7 @@ public class IosKeyboardService extends InputMethodService {
                 if(other>=0&&other<emojiPages){canvas.translate(emojiOffset<0?width:-width,0);drawEmojiPage(canvas,other);}
                 canvas.restore();
             }
+            if(emojiSearching&&visibleEmoji.isEmpty()&&!emojiQuery.isEmpty()){paint.setColor(muted());paint.setTextSize(dp(15));drawText(canvas,emojiCatalog==null?"Loading emoji…":"No emoji found",width/2,suggestionH*1.5f);}
             if(emoji&&visibleEmoji.isEmpty()){paint.setColor(foreground);paint.setAlpha(180);paint.setTextSize(dp(16));drawText(canvas,emojiCatalog==null?"Loading emoji…":"No emoji found",width/2,suggestionH+rowH*1.5f);}
             for(int i=0;i<touches.size();i++){Touch t=touches.valueAt(i);if(t.gliding)drawTrail(canvas,t.points);}
             // The timer, the meter, and the Transcribing spinner move while a recording is open.
@@ -1044,7 +1086,49 @@ public class IosKeyboardService extends InputMethodService {
             drawKeyFace(canvas,k,pressed);
             if(dim)canvas.restore();
         }
+        /**
+         * The emoji search field: a rounded field with a magnifying glass, the search text or
+         * "Search Emoji", a cursor while typing, and the page number in the grid.
+         */
+        private void c(Canvas canvas,float cx,float cy,float r){canvas.drawCircle(cx,cy,r,paint);}
+        private void drawSearchField(Canvas c,Key k,boolean pressed){
+            rect.set(k.box);rect.inset(dp(8),dp(5));
+            float r=rect.height()/2;
+            paint.setColor(pressed?blend(keyColor,foreground,.1f):darkSurface()?blend(keyColor,background,.25f):blend(background,0xff000000,.07f));
+            c.drawRoundRect(rect,r,r,paint);
+            float cx=rect.left+dp(17),cy=rect.centerY();
+            paint.setColor(muted());paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(1.6f));paint.setStrokeCap(Paint.Cap.ROUND);
+            c.drawCircle(cx-dp(1.5f),cy-dp(1.5f),dp(5),paint);c.drawLine(cx+dp(2),cy+dp(2),cx+dp(5.5f),cy+dp(5.5f),paint);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setTextSize(dp(16));paint.setTextAlign(Paint.Align.LEFT);
+            boolean empty=emojiQuery.isEmpty();
+            float x=rect.left+dp(32),baseline=cy-(paint.ascent()+paint.descent())/2;
+            String text=empty?"Search Emoji":emojiQuery;
+            float end=rect.right-dp(emojiSearching&&!empty||!emojiSearching&&emojiPages>1?44:12);
+            text=android.text.TextUtils.ellipsize(text,new android.text.TextPaint(paint),Math.max(1,end-x),android.text.TextUtils.TruncateAt.START).toString();
+            paint.setColor(empty?muted():foreground);c.drawText(text,x,baseline,paint);
+            if(emojiSearching){
+                // The cursor after the text shows where typing goes.
+                float at=x+(empty?0:paint.measureText(text))+dp(1);
+                paint.setColor(0xff0a84ff);c.drawRect(at,cy-dp(9),at+dp(1.6f),cy+dp(9),paint);
+            }else if(emojiPages>1){
+                paint.setColor(muted());paint.setTextSize(dp(13));paint.setTextAlign(Paint.Align.RIGHT);
+                c.drawText((emojiPage+1)+"/"+emojiPages,rect.right-dp(12),cy-(paint.ascent()+paint.descent())/2,paint);
+            }
+            paint.setTextAlign(Paint.Align.CENTER);
+        }
         private void drawKeyFace(Canvas canvas,Key k,boolean pressed){
+            if(k.value.equals("emojisearch")||k.value.equals("emojiquery")){drawSearchField(canvas,k,pressed);return;}
+            if(k.value.equals("emojiclear")){
+                float cx=k.box.centerX(),cy=k.box.centerY(),r=dp(9);
+                paint.setColor(pressed?foreground:muted());c(canvas,cx,cy,r);
+                paint.setColor(background);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(1.6f));paint.setStrokeCap(Paint.Cap.ROUND);
+                float a=dp(3.2f);canvas.drawLine(cx-a,cy-a,cx+a,cy+a,paint);canvas.drawLine(cx+a,cy-a,cx-a,cy+a,paint);paint.setStyle(Paint.Style.FILL);
+                return;
+            }
+            if(k.value.equals("emojicancel")){
+                paint.setColor(pressed?muted():0xff0a84ff);paint.setTextSize(dp(16));drawText(canvas,"Cancel",k.box.centerX(),k.box.centerY());return;
+            }
             String label=label(k);boolean suggestion=k.value.startsWith("suggest:"),category=k.value.startsWith("cat:"),em=k.value.startsWith("em:");
             if(suggestion&&clipboardVisible()){
                 keyBounds(k,rect);
@@ -1172,6 +1256,13 @@ public class IosKeyboardService extends InputMethodService {
                 case "inline:mic"->{
                     if(pressed){paint.setColor(blend(background,foreground,.12f));c.drawCircle(cx,cy,r+dp(2),paint);}
                     drawIcon(c,"voice",cx,cy,dp(20));
+                }
+                case "inline:panel"->{
+                    // A keyboard with a downward chevron: hide the keys and keep recording.
+                    if(pressed){paint.setColor(blend(background,foreground,.12f));c.drawCircle(cx,cy,r,paint);}
+                    drawIcon(c,"keyboard",cx,cy-dp(3),dp(17));
+                    paint.setColor(foreground);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(1.6f));paint.setStrokeCap(Paint.Cap.ROUND);
+                    float a=dp(3.5f),y=cy+dp(7);c.drawLine(cx-a,y-a/2,cx,y+a/2,paint);c.drawLine(cx,y+a/2,cx+a,y-a/2,paint);paint.setStyle(Paint.Style.FILL);
                 }
                 case "inline:cancel"->{
                     paint.setColor(pressed?blend(special,foreground,.14f):darkSurface()?special:keyColor);c.drawCircle(cx,cy,r,paint);
@@ -1336,6 +1427,9 @@ public class IosKeyboardService extends InputMethodService {
             if(value.equals("delete"))t.hold=new Runnable(){int repeats;public void run(){if(touches.get(id)!=t)return;t.held=true;if(++repeats>16){eraseWord();handler.postDelayed(this,140);}else{erase();handler.postDelayed(this,50);}}};
             else if(value.equals("space"))t.hold=()->startCursorDrag(t,id);
             else if(value.equals("shift"))t.hold=()->{t.held=true;caps=shift=true;haptic(true);invalidateLetters();};
+            else if(value.equals(".")&&!symbols&&!emoji)t.hold=()->{if(t.committed||t.gliding)return;t.held=true;hidePreview();haptic(true);List<String> marks=new ArrayList<>();for(String mark:", ? ! ' : ; …".split(" "))marks.add(mark);showVariants(t.key,marks,false);};
+            // Holding the suggestion bar microphone opens the dictation keyboard without keys.
+            else if(value.equals("inline:mic"))t.hold=()->{if(t.committed)return;t.held=true;haptic(true);enterDictationKeyboard();};
             else if(letter(t.key)&&!accents(value).isEmpty())t.hold=()->{if(t.committed||t.gliding)return;t.held=true;hidePreview();haptic(true);List<String> variants=new ArrayList<>();for(String text:accents(value).split(" "))variants.add(t.upper?text.toUpperCase(Locale.US):text);showVariants(t.key,variants,false);};
             else if(value.startsWith("em:")&&emojiCatalog!=null){EmojiCatalog.Item item=emojiCatalog.byEmoji.get(value.substring(3));if(item!=null&&!item.variants.isEmpty())t.hold=()->{t.held=true;hidePreview();haptic(true);List<String> variants=new ArrayList<>();variants.add(item.emoji);variants.addAll(item.variants);showVariants(t.key,variants,false);};}
             if(t.hold!=null)handler.postDelayed(t.hold,KeyboardPreferences.holdDelay(prefs));
@@ -1430,19 +1524,19 @@ public class IosKeyboardService extends InputMethodService {
         private String accessibilityLabel(Key key){
             if(key.value.startsWith("em:")&&emojiCatalog!=null){EmojiCatalog.Item item=emojiCatalog.byEmoji.get(key.value.substring(3));return item==null?label(key):item.name;}
             if(key.value.startsWith("cat:"))return EmojiCatalog.NAMES[Integer.parseInt(key.value.substring(4))];
-            return switch(key.value){case "emojisearch"->"Search emoji";case "emojinext"->"Next emoji page";case "emojiprev"->"Previous emoji page";default->label(key);};
+            return switch(key.value){case "."->"Period. Hold for more punctuation";case "emojisearch"->emojiQuery.isEmpty()?"Search emoji":"Emoji search, "+emojiQuery;case "emojiquery"->"Emoji search, "+(emojiQuery.isEmpty()?"empty":emojiQuery);case "emojicancel"->"Cancel emoji search";case "emojiclear"->"Clear emoji search";case "emojinext"->"Next emoji page";case "emojiprev"->"Previous emoji page";default->label(key);};
         }
         private void event(int id,int type){AccessibilityEvent e=AccessibilityEvent.obtain(type);e.setPackageName(getPackageName());e.setClassName("android.widget.Button");e.setSource(this,id);if(id>=0&&id<keys.size())e.getText().add(accessibilityLabel(keys.get(id)));if(getParent()!=null)getParent().requestSendAccessibilityEvent(this,e);}
         @Override public boolean dispatchHoverEvent(MotionEvent e){AccessibilityManager m=(AccessibilityManager)getSystemService(ACCESSIBILITY_SERVICE);if(!m.isTouchExplorationEnabled())return super.dispatchHoverEvent(e);Key k=hit(e.getX(),e.getY());int id=k==null?-1:keys.indexOf(k);if(e.getAction()==MotionEvent.ACTION_HOVER_EXIT)id=-1;if(id!=hover){if(hover>=0)event(hover,AccessibilityEvent.TYPE_VIEW_HOVER_EXIT);hover=id;if(id>=0)event(id,AccessibilityEvent.TYPE_VIEW_HOVER_ENTER);}return true;}
         private final class Nodes extends AccessibilityNodeProvider {
             @Override public AccessibilityNodeInfo createAccessibilityNodeInfo(int id){
                 if(id==View.NO_ID){AccessibilityNodeInfo n=AccessibilityNodeInfo.obtain(KeyboardView.this);onInitializeAccessibilityNodeInfo(n);for(int i=0;i<keys.size();i++)if(keyVisible(keys.get(i)))n.addChild(KeyboardView.this,i);return n;}
-                if(id<0||id>=keys.size()||!keyVisible(keys.get(id)))return null;Key k=keys.get(id);AccessibilityNodeInfo n=AccessibilityNodeInfo.obtain();n.setSource(KeyboardView.this,id);n.setParent(KeyboardView.this);n.setPackageName(getPackageName());n.setClassName("android.widget.Button");n.setContentDescription(accessibilityLabel(k));n.setText(accessibilityLabel(k));n.setEnabled(true);n.setClickable(true);n.setFocusable(true);n.setVisibleToUser(isShown());n.setAccessibilityFocused(focused==id);n.addAction(AccessibilityNodeInfo.ACTION_CLICK);n.addAction(focused==id?AccessibilityNodeInfo.ACTION_CLEAR_ACCESSIBILITY_FOCUS:AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS);
+                if(id<0||id>=keys.size()||!keyVisible(keys.get(id)))return null;Key k=keys.get(id);AccessibilityNodeInfo n=AccessibilityNodeInfo.obtain();n.setSource(KeyboardView.this,id);n.setParent(KeyboardView.this);n.setPackageName(getPackageName());n.setClassName("android.widget.Button");n.setContentDescription(accessibilityLabel(k));n.setText(accessibilityLabel(k));n.setEnabled(true);n.setClickable(true);n.setFocusable(true);n.setVisibleToUser(isShown());n.setAccessibilityFocused(focused==id);n.addAction(AccessibilityNodeInfo.ACTION_CLICK);if(k.value.equals("inline:mic"))n.addAction(AccessibilityNodeInfo.ACTION_LONG_CLICK);n.addAction(focused==id?AccessibilityNodeInfo.ACTION_CLEAR_ACCESSIBILITY_FOCUS:AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS);
                 if(k.value.equals("space")){n.setLongClickable(true);n.addAction(AccessibilityNodeInfo.ACTION_LONG_CLICK);}
                 if(k.value.startsWith("em:")&&emojiCatalog!=null){EmojiCatalog.Item item=emojiCatalog.byEmoji.get(k.value.substring(3));if(item!=null&&!item.variants.isEmpty()){n.setLongClickable(true);n.addAction(AccessibilityNodeInfo.ACTION_LONG_CLICK);}}
                 Rect r=new Rect();RectF bounds=new RectF();keyBounds(k,bounds);bounds.roundOut(r);n.setBoundsInParent(r);int[] xy=new int[2];getLocationOnScreen(xy);r.offset(xy[0],xy[1]);n.setBoundsInScreen(r);return n;
             }
-            @Override public boolean performAction(int id,int action,Bundle args){if(id<0||id>=keys.size()||!keyVisible(keys.get(id)))return false;Key key=keys.get(id);if(action==AccessibilityNodeInfo.ACTION_CLICK){press(key.value);event(id,AccessibilityEvent.TYPE_VIEW_CLICKED);return true;}if(action==AccessibilityNodeInfo.ACTION_LONG_CLICK&&key.value.equals("space")){announceForAccessibility("Hold Space and drag to move the cursor");return true;}if(action==AccessibilityNodeInfo.ACTION_LONG_CLICK&&key.value.startsWith("em:")&&emojiCatalog!=null){EmojiCatalog.Item item=emojiCatalog.byEmoji.get(key.value.substring(3));if(item!=null&&!item.variants.isEmpty()){List<String> variants=new ArrayList<>();variants.add(item.emoji);variants.addAll(item.variants);showVariants(key,variants,false);return true;}}if(action==AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS){focused=id;event(id,AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED);invalidateKey(key);return true;}if(action==AccessibilityNodeInfo.ACTION_CLEAR_ACCESSIBILITY_FOCUS){focused=-1;event(id,AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUS_CLEARED);invalidateKey(key);return true;}return false;}
+            @Override public boolean performAction(int id,int action,Bundle args){if(id<0||id>=keys.size()||!keyVisible(keys.get(id)))return false;Key key=keys.get(id);if(action==AccessibilityNodeInfo.ACTION_CLICK){press(key.value);event(id,AccessibilityEvent.TYPE_VIEW_CLICKED);return true;}if(action==AccessibilityNodeInfo.ACTION_LONG_CLICK&&key.value.equals("inline:mic")){enterDictationKeyboard();return true;}if(action==AccessibilityNodeInfo.ACTION_LONG_CLICK&&key.value.equals("space")){announceForAccessibility("Hold Space and drag to move the cursor");return true;}if(action==AccessibilityNodeInfo.ACTION_LONG_CLICK&&key.value.startsWith("em:")&&emojiCatalog!=null){EmojiCatalog.Item item=emojiCatalog.byEmoji.get(key.value.substring(3));if(item!=null&&!item.variants.isEmpty()){List<String> variants=new ArrayList<>();variants.add(item.emoji);variants.addAll(item.variants);showVariants(key,variants,false);return true;}}if(action==AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS){focused=id;event(id,AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED);invalidateKey(key);return true;}if(action==AccessibilityNodeInfo.ACTION_CLEAR_ACCESSIBILITY_FOCUS){focused=-1;event(id,AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUS_CLEARED);invalidateKey(key);return true;}return false;}
             @Override public AccessibilityNodeInfo findFocus(int focus){return focused<0?null:createAccessibilityNodeInfo(focused);}
         }
     }

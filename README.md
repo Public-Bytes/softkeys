@@ -62,7 +62,7 @@ Real screenshots from an Android phone, in light and dark, upright and sideways.
   </tr>
 </table>
 
-The default Reference theme uses light gray with white keys on narrow displays and lavender on wide displays. Both layouts use continuous rows with one space bar. Wide displays include a dedicated number row by default. Enter sits at the far right of the bottom row, with the microphone beside Space. Dark, Lavender, and System themes are also available.
+The default Reference theme uses light gray with white keys on narrow displays and lavender on wide displays. Both layouts use continuous rows with one space bar. Wide displays include a dedicated number row by default. Enter sits at the far right of the bottom row, with a period key beside Space. Hold the period for a comma, question mark, exclamation mark, apostrophe, colon, semicolon, or ellipsis. Dark, Lavender, and System themes are also available.
 
 ## Requirements
 
@@ -104,8 +104,8 @@ Each release lists the APK's SHA-256 checksum in a `.sha256` file, so you can ch
 | Capitals | Tap Shift for uppercase. Double-tap or hold Shift for Caps Lock. |
 | Repeated deletion | Hold Backspace. It removes characters first and then whole words. |
 | Clipboard suggestion | Tap the Paste chip above the keys to insert recently copied text. Tap its close button to dismiss it. |
-| Emoji | Open the emoji picker for categories, search, and recent selections. Drag sideways to slide between pages. Hold an emoji with a dot below it for variants. |
-| Dictation | Tap the microphone to switch to the dictation keyboard and start recording. Tap Done to insert the text, or × to discard it. Tap the keyboard button to bring the keys back. |
+| Emoji | Open the emoji picker for categories, search, and recent selections. Drag sideways to slide between pages. Hold an emoji with a dot below it for variants. Tap Search Emoji to type, and matching emoji appear in a row above the letters as you type. Tap one to insert it, or Cancel to go back. |
+| Dictation | Tap the microphone in the suggestion bar to dictate with the keys showing, or hold it for the dictation keyboard. Tap ✓ or Done to insert the text, or × to discard it. Switch between the two while recording without stopping. |
 
 Autocorrect, suggestions, and glide decoding use a bundled English dictionary with contractions, common names, and common texting and technology words. Autocorrect uses where each tap landed, so a tap near the edge of a key can be read as the neighboring letter. Recognized words, acronyms, and mixed case text are preserved. Short words that the dictionary does not hold are changed only when the evidence is strong. URL and path syntax stays literal, while ordinary search words can be corrected.
 
@@ -117,11 +117,11 @@ Glide entry and suggestions remain available in email fields and recognized term
 
 ## Dictation
 
-Tap the microphone on the keys to switch to the dictation keyboard. The letter keys, numbers, and suggestions are replaced by a shorter panel, and recording starts at once. The panel shows a red dot with a timer, dotted waves that move with your voice, × to discard the recording, and Done. Tap Done, and the text is inserted and the panel returns to its idle state. Tap **Dictate** to record again. The bottom row of the panel holds the keyboard button, Space, Delete, and Return. Return runs the field's action, such as Send or Search, when it has one.
+Tap the microphone at the right end of the suggestion bar to dictate. Hold it instead to switch to the dictation keyboard, where the letter keys, numbers, and suggestions are replaced by a shorter panel, and recording starts at once. The panel shows a red dot with a timer, dotted waves that move with your voice, × to discard the recording, and Done. Tap Done, and the text is inserted and the panel returns to its idle state. Tap **Dictate** to record again. The bottom row of the panel holds the keyboard button, Space, Delete, and Return. Return runs the field's action, such as Send or Search, when it has one.
 
-To dictate without leaving the keys, tap the microphone at the right end of the suggestion bar. The suggestion bar turns into the waves with × and ✓, and the keys stay usable. Tap ✓ to insert the text, or start typing, and SoftKeys inserts the text first and your typing after it. After the text goes in, an Undo dictation button in the suggestion bar removes it until you type something else.
+When you tap the microphone, the keys stay usable while you dictate. The suggestion bar turns into the waves with a hide-keys button, ×, and ✓. The hide-keys button, a keyboard with a down arrow, moves the recording to the dictation keyboard without stopping it. Tap ✓ to insert the text, or start typing, and SoftKeys inserts the text first and your typing after it. After the text goes in, an Undo dictation button in the suggestion bar removes it until you type something else.
 
-Tap the keyboard button at the left end of the bottom row, beside Space, to bring the keys back. If you were recording, SoftKeys finishes the recording and inserts the text, and anything you type meanwhile follows it. SoftKeys remembers which keyboard you used last, so other text fields and the next time the keyboard opens show the dictation keyboard until you tap the keyboard button. Password, PIN, number, phone, date, and private browsing fields always show the keys and never record, and they do not change that choice.
+Tap the keyboard button at the left end of the dictation keyboard's bottom row, beside Space, to bring the keys back. If you are recording, the recording keeps going in the suggestion bar above the keys. If SoftKeys is already transcribing, it inserts the text, and anything you type meanwhile follows it. SoftKeys remembers which keyboard you used last, so other text fields and the next time the keyboard opens show the dictation keyboard until you tap the keyboard button. Password, PIN, number, phone, date, and private browsing fields always show the keys and never record, and they do not change that choice.
 
 The first recording asks for microphone permission. After granting access, return to your text field and tap Dictate. You can also grant permission through Microphone access in SoftKeys settings. Dictation stays active through pauses until you tap Done. There is no time limit. Moving the cursor from the app, hiding the keyboard, or changing fields discards an open recording.
 
