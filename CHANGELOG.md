@@ -2,6 +2,8 @@
 
 ## 1.16
 
+Emoji search works like the iPhone keyboard. The bar above the emoji is now a search field that reads Search Emoji. Tap it, and a row of matching emoji updates above the letter keys as you type, so you can tap one without leaving the search. × clears the search, and Cancel returns to the emoji. Search words must match the start of words in emoji names, whole words come first, and everyday words such as "car", "lol", "yes", and "party" find the emoji whose official names miss them.
+
 The microphone key beside Space is now a period key, because the microphone in the suggestion bar starts dictation. Hold the period for a comma, question mark, exclamation mark, apostrophe, colon, semicolon, or ellipsis.
 
 You can now move a recording between the keys and the dictation keyboard without stopping it. Hold the suggestion bar microphone to open the dictation keyboard. While you dictate with the keys showing, a hide-keys button beside × moves the recording to the dictation keyboard. On the dictation keyboard, the keyboard button brings the keys back and the recording keeps going in the suggestion bar.

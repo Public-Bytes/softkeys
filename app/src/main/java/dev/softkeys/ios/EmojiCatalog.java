@@ -36,9 +36,58 @@ final class EmojiCatalog {
     }
     List<Item> select(int category,String query,SharedPreferences prefs) {
         List<Item> result=new ArrayList<>();String search=query.toLowerCase(Locale.US).trim();
-        if(!search.isEmpty()){for(Item item:items)if(item.name.contains(search))result.add(item);return result;}
+        if(!search.isEmpty())return search(search);
         if(category==0){for(String value:prefs.getString("recentEmoji","😂\n❤️\n👍\n😊\n😭\n🙏\n🔥\n🎉").split("\n")){Item item=byEmoji.get(value);if(item!=null)result.add(new Item(value,item.name,item.category));}return result;}
         for(Item item:items)if(item.category==category)result.add(item);return result;
+    }
+    /**
+     * Everyday search words that the official names miss, such as "car" for the emoji named
+     * "automobile" or "lol" for "face with tears of joy". Each word lists emoji in order.
+     */
+    private static final String[][] ALIASES={
+        {"car","🚗 🚙 🏎️ 🚓 🚕"},{"heart","❤️ 💕 💖 💙 💚 💛 💜 🖤"},{"love","❤️ 😍 🥰 😘 💕"},{"laugh","😂 🤣 😆 😄"},
+        {"lol","😂 🤣"},{"haha","😂 🤣 😆"},{"cry","😭 😢 🥲"},{"sad","😢 😭 😞 🙁"},{"happy","😊 😄 😁 🙂 🥳"},
+        {"smile","😊 🙂 😄 😁"},{"thanks","🙏 🙌"},{"please","🙏"},{"pray","🙏"},{"ok","👌 👍"},{"okay","👌 👍"},
+        {"yes","👍 ✅"},{"like","👍 ❤️"},{"good","👍 👌"},{"no","👎 🙅 ❌"},{"bad","👎"},{"fire","🔥"},{"lit","🔥"},
+        {"hot","🔥 🥵"},{"party","🎉 🥳 🎊"},{"celebrate","🎉 🥳 🍾"},{"cool","😎 🆒"},{"kiss","😘 💋"},
+        {"wow","😮 😲 🤩"},{"shock","😱 😮"},{"angry","😠 😡 🤬"},{"mad","😠 😡"},{"think","🤔"},{"hmm","🤔"},
+        {"eyes","👀"},{"look","👀"},{"clap","👏"},{"hi","👋"},{"hello","👋"},{"bye","👋"},{"wave","👋"},
+        {"dog","🐶 🐕"},{"cat","🐱 🐈"},{"beer","🍺 🍻"},{"drink","🍺 🍷 🍸 🥤"},{"coffee","☕"},{"money","💰 💵 🤑"},
+        {"done","✅"},{"check","✅ ✔️"},{"sleep","😴 💤"},{"tired","😴 😩"},{"sick","🤒 🤢 🤮"},{"dead","💀"},
+        {"strong","💪"},{"shrug","🤷"},{"facepalm","🤦"},{"birthday","🎂 🥳 🎉"},{"gift","🎁"},{"flower","🌸 🌹 🌷"},
+        {"plane","✈️"},{"home","🏠"},{"music","🎵 🎶"},{"eyeroll","🙄"},{"silly","🤪 😜"},{"crazy","🤪"},
+        {"nervous","😬 😅"},{"oops","😬 🙈"},{"sorry","😔 🙏"},{"hug","🤗"},{"sun","☀️ 🌞"},{"star","⭐ 🌟"}};
+
+    /**
+     * Emoji that match a search, best first. An everyday word from ALIASES comes first. Then
+     * come names where every search word is a whole word, such as "police car" for "car", and
+     * then names where every search word starts a word, such as "carrot". The last search
+     * word may be unfinished, so it only has to start a word. With no such match, names that
+     * contain the search anywhere are returned.
+     */
+    List<Item> search(String query){
+        String[] words=query.toLowerCase(Locale.US).trim().split("\\s+");
+        String joined=String.join(" ",words);
+        LinkedHashSet<Item> result=new LinkedHashSet<>();
+        for(String[] alias:ALIASES)if(alias[0].equals(joined))for(String e:alias[1].split(" ")){Item item=byEmoji.get(e);if(item!=null)result.add(item);}
+        List<Item> whole=new ArrayList<>(),prefix=new ArrayList<>(),anywhere=new ArrayList<>();
+        for(Item item:items){
+            String name=item.name.toLowerCase(Locale.US);
+            String[] parts=name.split("[\\s:,\\-]+");
+            boolean exact=true,starts=true;
+            for(int i=0;i<words.length;i++){
+                boolean equal=false,begins=false;
+                for(String part:parts){if(part.equals(words[i]))equal=true;if(part.startsWith(words[i]))begins=true;}
+                if(!equal&&!(i==words.length-1&&begins))exact=false;
+                if(!begins)starts=false;
+            }
+            if(exact&&Arrays.stream(words).allMatch(w->Arrays.asList(parts).contains(w)))whole.add(item);
+            else if(starts)prefix.add(item);
+            else if(name.contains(joined))anywhere.add(item);
+        }
+        result.addAll(whole);result.addAll(prefix);
+        if(result.isEmpty())result.addAll(anywhere);
+        return new ArrayList<>(result);
     }
     void used(String value,SharedPreferences prefs){LinkedHashSet<String> recent=new LinkedHashSet<>();recent.add(value);recent.addAll(Arrays.asList(prefs.getString("recentEmoji","").split("\n")));recent.remove("");List<String> ordered=new ArrayList<>(recent);prefs.edit().putString("recentEmoji",String.join("\n",ordered.subList(0,Math.min(40,ordered.size())))).apply();}
 }

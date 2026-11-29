@@ -104,7 +104,7 @@ Each release lists the APK's SHA-256 checksum in a `.sha256` file, so you can ch
 | Capitals | Tap Shift for uppercase. Double-tap or hold Shift for Caps Lock. |
 | Repeated deletion | Hold Backspace. It removes characters first and then whole words. |
 | Clipboard suggestion | Tap the Paste chip above the keys to insert recently copied text. Tap its close button to dismiss it. |
-| Emoji | Open the emoji picker for categories, search, and recent selections. Drag sideways to slide between pages. Hold an emoji with a dot below it for variants. |
+| Emoji | Open the emoji picker for categories, search, and recent selections. Drag sideways to slide between pages. Hold an emoji with a dot below it for variants. Tap Search Emoji to type, and matching emoji appear in a row above the letters as you type. Tap one to insert it, or Cancel to go back. |
 | Dictation | Tap the microphone in the suggestion bar to dictate with the keys showing, or hold it for the dictation keyboard. Tap ✓ or Done to insert the text, or × to discard it. Switch between the two while recording without stopping. |
 
 Autocorrect, suggestions, and glide decoding use a bundled English dictionary with contractions, common names, and common texting and technology words. Autocorrect uses where each tap landed, so a tap near the edge of a key can be read as the neighboring letter. Recognized words, acronyms, and mixed case text are preserved. Short words that the dictionary does not hold are changed only when the evidence is strong. URL and path syntax stays literal, while ordinary search words can be corrected.
