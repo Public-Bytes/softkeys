@@ -968,7 +968,7 @@ public class IosKeyboardService extends InputMethodService {
             if(k.value.startsWith("suggest:")){int i=Integer.parseInt(k.value.substring(8));if(clipboardVisible())return i==0?"Paste "+clipboardPreview:i==2?"Dismiss clipboard suggestion":"";return i>=suggestions.length?"":i==0&&correctionPending?"\""+suggestions[i]+"\"":suggestions[i];}
             if(k.value.startsWith("em:"))return k.value.substring(3);
             if(k.value.startsWith("cat:"))return EmojiCatalog.ICONS[Integer.parseInt(k.value.substring(4))];
-            return switch(k.value){case "shift"->caps?"Caps lock":"Shift";case "delete"->"Delete";case "space"->"Space";case "emoji"->"Emoji";case "voice"->"Start dictation";case "inline:mic"->"Dictate with the keyboard showing. Hold for the dictation keyboard";case "inline:panel"->"Hide keys and keep recording";case "."->"Period";case "inline:cancel"->"Cancel dictation";case "inline:done"->dictationFinishing?"Transcribing":"Done";case "inline:undo"->"Undo dictation";
+            return switch(k.value){case "shift"->caps?"Caps lock":"Shift";case "delete"->"Delete";case "space"->"Space";case "emoji"->"Emoji";case "voice"->"Start dictation";case "inline:mic"->"Dictate with the keyboard showing. Hold for the dictation keyboard";case "inline:panel"->"Hide keys and keep recording";case "inline:cancel"->"Cancel dictation";case "inline:done"->dictationFinishing?"Transcribing":"Done";case "inline:undo"->"Undo dictation";
                 case "dict:style"->"Dictation style, "+(prefs.getBoolean("dictationCleanup",true)?"Clean":"Verbatim");
                 case "dict:start"->"Dictate";
                 case "dict:action"->panelNotice==null?actionText():panelNotice+" "+actionText();
@@ -1458,7 +1458,7 @@ public class IosKeyboardService extends InputMethodService {
         private String accessibilityLabel(Key key){
             if(key.value.startsWith("em:")&&emojiCatalog!=null){EmojiCatalog.Item item=emojiCatalog.byEmoji.get(key.value.substring(3));return item==null?label(key):item.name;}
             if(key.value.startsWith("cat:"))return EmojiCatalog.NAMES[Integer.parseInt(key.value.substring(4))];
-            return switch(key.value){case "emojisearch"->"Search emoji";case "emojinext"->"Next emoji page";case "emojiprev"->"Previous emoji page";default->label(key);};
+            return switch(key.value){case "."->"Period. Hold for more punctuation";case "emojisearch"->"Search emoji";case "emojinext"->"Next emoji page";case "emojiprev"->"Previous emoji page";default->label(key);};
         }
         private void event(int id,int type){AccessibilityEvent e=AccessibilityEvent.obtain(type);e.setPackageName(getPackageName());e.setClassName("android.widget.Button");e.setSource(this,id);if(id>=0&&id<keys.size())e.getText().add(accessibilityLabel(keys.get(id)));if(getParent()!=null)getParent().requestSendAccessibilityEvent(this,e);}
         @Override public boolean dispatchHoverEvent(MotionEvent e){AccessibilityManager m=(AccessibilityManager)getSystemService(ACCESSIBILITY_SERVICE);if(!m.isTouchExplorationEnabled())return super.dispatchHoverEvent(e);Key k=hit(e.getX(),e.getY());int id=k==null?-1:keys.indexOf(k);if(e.getAction()==MotionEvent.ACTION_HOVER_EXIT)id=-1;if(id!=hover){if(hover>=0)event(hover,AccessibilityEvent.TYPE_VIEW_HOVER_EXIT);hover=id;if(id>=0)event(id,AccessibilityEvent.TYPE_VIEW_HOVER_ENTER);}return true;}
