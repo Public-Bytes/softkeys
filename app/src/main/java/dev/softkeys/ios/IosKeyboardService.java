@@ -548,6 +548,13 @@ public class IosKeyboardService extends InputMethodService {
      */
     private void leaveDictationKeyboard(){
         prefs.edit().putBoolean("dictationKeyboard",false).apply();
+        // A recording in progress keeps going in the suggestion bar, above the keys.
+        if(dictation!=null&&!dictationFinishing){
+            inlineDictation=true;
+            updatePanel();updateShift();rebuild();
+            announce("Recording with keys");
+            return;
+        }
         if(dictation!=null){dictationHandoff=true;decodingGlide=true;stopDictation();}
         clearNotice();SpeechEngine.keep(false);
         updatePanel();updateShift();refreshSuggestions();rebuild();readClipboardSuggestion();
@@ -751,6 +758,16 @@ public class IosKeyboardService extends InputMethodService {
                 panelChanged();
             }
             case "inline:cancel"->{if(dictation!=null&&inlineDictation){cancelDictation();announce("Dictation cancelled");}}
+            case "inline:panel"->{
+                // Hide the keys and keep recording on the dictation keyboard.
+                if(dictation==null||!inlineDictation||dictationFinishing)return;
+                prefs.edit().putBoolean("dictationKeyboard",true).apply();
+                inlineDictation=false;
+                dismissClipboardSuggestion();clearCorrection();glideLength=0;
+                symbols=second=emoji=emojiSearching=false;emojiQuery="";
+                updatePanel();rebuild();preparePanel();
+                announce("Recording without keys");
+            }
             case "inline:done"->{if(dictation!=null&&inlineDictation&&!dictationFinishing)stopDictation();}
             case "inline:undo"->{
                 String text=undoText;undoText=null;panelChanged();
@@ -771,7 +788,7 @@ public class IosKeyboardService extends InputMethodService {
         LinearLayout row=new LinearLayout(this);row.setPadding(dp(4),dp(4),dp(4),dp(4));android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();bg.setColor(special);bg.setCornerRadius(dp(10));row.setBackground(bg);
         HorizontalScrollView scroll=new HorizontalScrollView(this);scroll.setHorizontalScrollBarEnabled(false);scroll.addView(row);
         PopupWindow popup=new PopupWindow(scroll,Math.min(dp(values.size()*40+8),keyboard.getWidth()-dp(12)),dp(58),true);popup.setBackgroundDrawable(bg);popup.setElevation(dp(6));
-        for(String text:values){TextView button=new TextView(this);button.setText(text);button.setTextColor(foreground);button.setTextSize(25);button.setGravity(Gravity.CENTER);button.setContentDescription(text);row.addView(button,new LinearLayout.LayoutParams(dp(40),-1));button.setOnClickListener(v->{if(replace)erase();if(emojiSearching){emojiQuery+=text;keyboard.invalidateHeader();}else commit(text);if(emoji&&emojiCatalog!=null)emojiCatalog.used(text,prefs);popup.dismiss();});}
+        for(String text:values){TextView button=new TextView(this);button.setText(text);button.setTextColor(foreground);button.setTextSize(25);button.setGravity(Gravity.CENTER);button.setContentDescription(text);row.addView(button,new LinearLayout.LayoutParams(dp(40),-1));button.setOnClickListener(v->{if(replace)erase();if(emojiSearching){emojiQuery+=text;keyboard.invalidateHeader();}else if(text.length()==1&&".,!?;:'".contains(text))press(text);else commit(text);if(emoji&&emojiCatalog!=null)emojiCatalog.used(text,prefs);popup.dismiss();});}
         int[] xy=new int[2];keyboard.getLocationInWindow(xy);popup.showAtLocation(keyboard,Gravity.TOP|Gravity.CENTER_HORIZONTAL,0,Math.max(dp(8),xy[1]+(int)key.box.top-dp(60)));
     }
 
@@ -845,6 +862,7 @@ public class IosKeyboardService extends InputMethodService {
                 for(int i=0;i<3;i++)keys.add(new Key("suggest:"+i,strip*i/3,0,strip*(i+1)/3,suggestionH,true));
                 if(strip<width){
                     keys.add(new Key("inline:mic",strip,0,width,suggestionH,true));
+                    keys.add(new Key("inline:panel",width-dp(138),0,width-dp(92),suggestionH,true));
                     keys.add(new Key("inline:cancel",width-dp(92),0,width-dp(46),suggestionH,true));
                     keys.add(new Key("inline:done",width-dp(46),0,width,suggestionH,true));
                     keys.add(new Key("inline:undo",0,0,strip,suggestionH,true));
@@ -869,7 +887,7 @@ public class IosKeyboardService extends InputMethodService {
                     row(second?new String[]{"_","\\","|","~","<",">","€","£","¥","•"}:numberRowOffset()>0?new String[]{"-","/",":",";","[","]","+","=","_","\""}:new String[]{"-","/",":",";","(",")","$","&","@","\""},1,contentLeft,contentWidth,null);
                     row(new String[]{"more",".",",","?","!","'","delete"},2,contentLeft,contentWidth,new float[]{1.7f,1,1,1,1,1,1.5f});
                 }
-                row(new String[]{"emoji",symbols?"ABC":"123","space","voice","return"},3,contentLeft,contentWidth,wide?new float[]{.7f,1.5f,5.6f,.7f,1.5f}:new float[]{1.1f,2,3.8f,1.1f,2});
+                row(new String[]{"emoji",symbols?"ABC":"123","space",".","return"},3,contentLeft,contentWidth,wide?new float[]{.7f,1.5f,5.6f,.7f,1.5f}:new float[]{1.1f,2,3.8f,1.1f,2});
             }
             if(!symbols&&!emoji&&!numeric&&!emojiSearching||letterLayout==null&&!numeric&&!emoji){
                 Map<Character,float[]> centers=new HashMap<>();
@@ -927,7 +945,7 @@ public class IosKeyboardService extends InputMethodService {
                 boolean recording=inlineRecording(),undo=!recording&&undoText!=null;
                 switch(v){
                     case "inline:mic":return !recording;
-                    case "inline:cancel":case "inline:done":return recording;
+                    case "inline:cancel":case "inline:done":case "inline:panel":return recording;
                     case "inline:undo":return undo;
                     default:if(recording||undo)return false;
                 }
@@ -950,7 +968,7 @@ public class IosKeyboardService extends InputMethodService {
             if(k.value.startsWith("suggest:")){int i=Integer.parseInt(k.value.substring(8));if(clipboardVisible())return i==0?"Paste "+clipboardPreview:i==2?"Dismiss clipboard suggestion":"";return i>=suggestions.length?"":i==0&&correctionPending?"\""+suggestions[i]+"\"":suggestions[i];}
             if(k.value.startsWith("em:"))return k.value.substring(3);
             if(k.value.startsWith("cat:"))return EmojiCatalog.ICONS[Integer.parseInt(k.value.substring(4))];
-            return switch(k.value){case "shift"->caps?"Caps lock":"Shift";case "delete"->"Delete";case "space"->"Space";case "emoji"->"Emoji";case "voice"->"Start dictation";case "inline:mic"->"Dictate with the keyboard showing";case "inline:cancel"->"Cancel dictation";case "inline:done"->dictationFinishing?"Transcribing":"Done";case "inline:undo"->"Undo dictation";
+            return switch(k.value){case "shift"->caps?"Caps lock":"Shift";case "delete"->"Delete";case "space"->"Space";case "emoji"->"Emoji";case "voice"->"Start dictation";case "inline:mic"->"Dictate with the keyboard showing. Hold for the dictation keyboard";case "inline:panel"->"Hide keys and keep recording";case "."->"Period";case "inline:cancel"->"Cancel dictation";case "inline:done"->dictationFinishing?"Transcribing":"Done";case "inline:undo"->"Undo dictation";
                 case "dict:style"->"Dictation style, "+(prefs.getBoolean("dictationCleanup",true)?"Clean":"Verbatim");
                 case "dict:start"->"Dictate";
                 case "dict:action"->panelNotice==null?actionText():panelNotice+" "+actionText();
@@ -961,7 +979,7 @@ public class IosKeyboardService extends InputMethodService {
         @Override protected void onDraw(Canvas canvas){
             super.onDraw(canvas);canvas.save();canvas.clipPath(surface);paint.setColor(background);paint.setAlpha(255);paint.setStyle(Paint.Style.FILL);canvas.drawPath(surface,paint);paint.setTypeface(normal);
             if(dictationPanel)drawPanel(canvas);
-            else if(inlineRecording())drawRibbon(canvas,dp(16),width-dp(104),suggestionH/2,suggestionH-dp(12),stage(),SystemClock.uptimeMillis());
+            else if(inlineRecording())drawRibbon(canvas,dp(16),width-dp(150),suggestionH/2,suggestionH-dp(12),stage(),SystemClock.uptimeMillis());
             boolean sliding=emoji&&emojiOffset!=0;
             for(Key k:keys){
                 if(sliding&&k.value.startsWith("em:"))continue;
@@ -1173,6 +1191,13 @@ public class IosKeyboardService extends InputMethodService {
                     if(pressed){paint.setColor(blend(background,foreground,.12f));c.drawCircle(cx,cy,r+dp(2),paint);}
                     drawIcon(c,"voice",cx,cy,dp(20));
                 }
+                case "inline:panel"->{
+                    // A keyboard with a downward chevron: hide the keys and keep recording.
+                    if(pressed){paint.setColor(blend(background,foreground,.12f));c.drawCircle(cx,cy,r,paint);}
+                    drawIcon(c,"keyboard",cx,cy-dp(3),dp(17));
+                    paint.setColor(foreground);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(1.6f));paint.setStrokeCap(Paint.Cap.ROUND);
+                    float a=dp(3.5f),y=cy+dp(7);c.drawLine(cx-a,y-a/2,cx,y+a/2,paint);c.drawLine(cx,y+a/2,cx+a,y-a/2,paint);paint.setStyle(Paint.Style.FILL);
+                }
                 case "inline:cancel"->{
                     paint.setColor(pressed?blend(special,foreground,.14f):darkSurface()?special:keyColor);c.drawCircle(cx,cy,r,paint);
                     paint.setColor(foreground);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(1.7f));paint.setStrokeCap(Paint.Cap.ROUND);
@@ -1336,6 +1361,9 @@ public class IosKeyboardService extends InputMethodService {
             if(value.equals("delete"))t.hold=new Runnable(){int repeats;public void run(){if(touches.get(id)!=t)return;t.held=true;if(++repeats>16){eraseWord();handler.postDelayed(this,140);}else{erase();handler.postDelayed(this,50);}}};
             else if(value.equals("space"))t.hold=()->startCursorDrag(t,id);
             else if(value.equals("shift"))t.hold=()->{t.held=true;caps=shift=true;haptic(true);invalidateLetters();};
+            else if(value.equals(".")&&!symbols&&!emoji)t.hold=()->{if(t.committed||t.gliding)return;t.held=true;hidePreview();haptic(true);List<String> marks=new ArrayList<>();for(String mark:", ? ! ' : ; …".split(" "))marks.add(mark);showVariants(t.key,marks,false);};
+            // Holding the suggestion bar microphone opens the dictation keyboard without keys.
+            else if(value.equals("inline:mic"))t.hold=()->{if(t.committed)return;t.held=true;haptic(true);enterDictationKeyboard();};
             else if(letter(t.key)&&!accents(value).isEmpty())t.hold=()->{if(t.committed||t.gliding)return;t.held=true;hidePreview();haptic(true);List<String> variants=new ArrayList<>();for(String text:accents(value).split(" "))variants.add(t.upper?text.toUpperCase(Locale.US):text);showVariants(t.key,variants,false);};
             else if(value.startsWith("em:")&&emojiCatalog!=null){EmojiCatalog.Item item=emojiCatalog.byEmoji.get(value.substring(3));if(item!=null&&!item.variants.isEmpty())t.hold=()->{t.held=true;hidePreview();haptic(true);List<String> variants=new ArrayList<>();variants.add(item.emoji);variants.addAll(item.variants);showVariants(t.key,variants,false);};}
             if(t.hold!=null)handler.postDelayed(t.hold,KeyboardPreferences.holdDelay(prefs));
@@ -1437,12 +1465,12 @@ public class IosKeyboardService extends InputMethodService {
         private final class Nodes extends AccessibilityNodeProvider {
             @Override public AccessibilityNodeInfo createAccessibilityNodeInfo(int id){
                 if(id==View.NO_ID){AccessibilityNodeInfo n=AccessibilityNodeInfo.obtain(KeyboardView.this);onInitializeAccessibilityNodeInfo(n);for(int i=0;i<keys.size();i++)if(keyVisible(keys.get(i)))n.addChild(KeyboardView.this,i);return n;}
-                if(id<0||id>=keys.size()||!keyVisible(keys.get(id)))return null;Key k=keys.get(id);AccessibilityNodeInfo n=AccessibilityNodeInfo.obtain();n.setSource(KeyboardView.this,id);n.setParent(KeyboardView.this);n.setPackageName(getPackageName());n.setClassName("android.widget.Button");n.setContentDescription(accessibilityLabel(k));n.setText(accessibilityLabel(k));n.setEnabled(true);n.setClickable(true);n.setFocusable(true);n.setVisibleToUser(isShown());n.setAccessibilityFocused(focused==id);n.addAction(AccessibilityNodeInfo.ACTION_CLICK);n.addAction(focused==id?AccessibilityNodeInfo.ACTION_CLEAR_ACCESSIBILITY_FOCUS:AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS);
+                if(id<0||id>=keys.size()||!keyVisible(keys.get(id)))return null;Key k=keys.get(id);AccessibilityNodeInfo n=AccessibilityNodeInfo.obtain();n.setSource(KeyboardView.this,id);n.setParent(KeyboardView.this);n.setPackageName(getPackageName());n.setClassName("android.widget.Button");n.setContentDescription(accessibilityLabel(k));n.setText(accessibilityLabel(k));n.setEnabled(true);n.setClickable(true);n.setFocusable(true);n.setVisibleToUser(isShown());n.setAccessibilityFocused(focused==id);n.addAction(AccessibilityNodeInfo.ACTION_CLICK);if(k.value.equals("inline:mic"))n.addAction(AccessibilityNodeInfo.ACTION_LONG_CLICK);n.addAction(focused==id?AccessibilityNodeInfo.ACTION_CLEAR_ACCESSIBILITY_FOCUS:AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS);
                 if(k.value.equals("space")){n.setLongClickable(true);n.addAction(AccessibilityNodeInfo.ACTION_LONG_CLICK);}
                 if(k.value.startsWith("em:")&&emojiCatalog!=null){EmojiCatalog.Item item=emojiCatalog.byEmoji.get(k.value.substring(3));if(item!=null&&!item.variants.isEmpty()){n.setLongClickable(true);n.addAction(AccessibilityNodeInfo.ACTION_LONG_CLICK);}}
                 Rect r=new Rect();RectF bounds=new RectF();keyBounds(k,bounds);bounds.roundOut(r);n.setBoundsInParent(r);int[] xy=new int[2];getLocationOnScreen(xy);r.offset(xy[0],xy[1]);n.setBoundsInScreen(r);return n;
             }
-            @Override public boolean performAction(int id,int action,Bundle args){if(id<0||id>=keys.size()||!keyVisible(keys.get(id)))return false;Key key=keys.get(id);if(action==AccessibilityNodeInfo.ACTION_CLICK){press(key.value);event(id,AccessibilityEvent.TYPE_VIEW_CLICKED);return true;}if(action==AccessibilityNodeInfo.ACTION_LONG_CLICK&&key.value.equals("space")){announceForAccessibility("Hold Space and drag to move the cursor");return true;}if(action==AccessibilityNodeInfo.ACTION_LONG_CLICK&&key.value.startsWith("em:")&&emojiCatalog!=null){EmojiCatalog.Item item=emojiCatalog.byEmoji.get(key.value.substring(3));if(item!=null&&!item.variants.isEmpty()){List<String> variants=new ArrayList<>();variants.add(item.emoji);variants.addAll(item.variants);showVariants(key,variants,false);return true;}}if(action==AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS){focused=id;event(id,AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED);invalidateKey(key);return true;}if(action==AccessibilityNodeInfo.ACTION_CLEAR_ACCESSIBILITY_FOCUS){focused=-1;event(id,AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUS_CLEARED);invalidateKey(key);return true;}return false;}
+            @Override public boolean performAction(int id,int action,Bundle args){if(id<0||id>=keys.size()||!keyVisible(keys.get(id)))return false;Key key=keys.get(id);if(action==AccessibilityNodeInfo.ACTION_CLICK){press(key.value);event(id,AccessibilityEvent.TYPE_VIEW_CLICKED);return true;}if(action==AccessibilityNodeInfo.ACTION_LONG_CLICK&&key.value.equals("inline:mic")){enterDictationKeyboard();return true;}if(action==AccessibilityNodeInfo.ACTION_LONG_CLICK&&key.value.equals("space")){announceForAccessibility("Hold Space and drag to move the cursor");return true;}if(action==AccessibilityNodeInfo.ACTION_LONG_CLICK&&key.value.startsWith("em:")&&emojiCatalog!=null){EmojiCatalog.Item item=emojiCatalog.byEmoji.get(key.value.substring(3));if(item!=null&&!item.variants.isEmpty()){List<String> variants=new ArrayList<>();variants.add(item.emoji);variants.addAll(item.variants);showVariants(key,variants,false);return true;}}if(action==AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS){focused=id;event(id,AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED);invalidateKey(key);return true;}if(action==AccessibilityNodeInfo.ACTION_CLEAR_ACCESSIBILITY_FOCUS){focused=-1;event(id,AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUS_CLEARED);invalidateKey(key);return true;}return false;}
             @Override public AccessibilityNodeInfo findFocus(int focus){return focused<0?null:createAccessibilityNodeInfo(focused);}
         }
     }
