@@ -402,7 +402,44 @@ public class IosKeyboardService extends InputMethodService {
         if(multiline)for(int i=0;i<Math.min(8,Math.abs(vertical));i++)sendDownUpKeyEvents(vertical<0?KeyEvent.KEYCODE_DPAD_UP:KeyEvent.KEYCODE_DPAD_DOWN);
         ic.endBatchEdit();
     }
+    /**
+     * A word with a digit inside it, such as "r3alistic", when every digit is a single digit
+     * between letters. On the number row the digit sits above the letter that was meant, so
+     * the word is checked with "3" read as "e". Returns the typed word, or null.
+     */
+    private String numberRowMiss(){
+        if(privateField||selectionLength>0||!allowPredictions||emailField||terminalEditor||uriField)return null;
+        int i=before.length();
+        while(i>0&&(Character.isLetterOrDigit(before.charAt(i-1))||before.charAt(i-1)=='\''))i--;
+        String token=before.substring(i);
+        int digits=0;
+        for(int k=0;k<token.length();k++){
+            if(!Character.isDigit(token.charAt(k)))continue;
+            if(++digits>2||k==0||k==token.length()-1||!Character.isLetter(token.charAt(k-1))||!Character.isLetter(token.charAt(k+1)))return null;
+        }
+        return digits==0||token.length()<4?null:token;
+    }
+    /** The word with each digit read as the letter below it on the number row. */
+    private static String lettersForDigits(String token){
+        StringBuilder out=new StringBuilder(token);
+        for(int k=0;k<out.length();k++){int d="1234567890".indexOf(out.charAt(k));if(d>=0)out.setCharAt(k,"qwertyuiop".charAt(d));}
+        return out.toString();
+    }
     private void boundary(String delimiter){
+        String miss=prefs.getBoolean("autocorrect",true)&&dictionary!=null?numberRowMiss():null;
+        if(miss!=null){
+            long token=revision;decodingGlide=true;handler.removeCallbacks(readContext);EnglishDictionary dict=dictionary;
+            String candidate=lettersForDigits(miss);
+            worker.execute(()->{
+                // A correction of the letter version may change letters but not drop them, so
+                // "s0meone" becomes "someone" while slang such as "w8ing" stays as typed.
+                String fixed=dict.contains(candidate)?candidate:dict.analyze(candidate,null,null).correction;
+                if(fixed!=null&&!dict.contains(candidate)&&fixed.length()!=candidate.length())fixed=null;
+                String result=fixed;
+                handler.post(()->{if(token!=revision||!activeInput)return;decodingGlide=false;applyCorrection(miss,result,delimiter);drainPendingActions();});
+            });
+            return;
+        }
         if(!canAutoCorrect(delimiter)||!prefs.getBoolean("autocorrect",true)||dictionary==null||selectionLength>0){commit(delimiter);return;}
         String p=prefix();
         if(p.isEmpty()){commit(delimiter);return;}

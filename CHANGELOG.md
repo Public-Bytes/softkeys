@@ -2,7 +2,7 @@
 
 ## 1.17
 
-With the number row showing, a tap that lands on the lower part of a number key in the middle of a word now types the letter below it, such as "e" for "3". Before, the number split the word, and autocorrect could not fix it. A number tapped near its center, or at the start of a word, still types the number.
+With the number row showing, a number typed by mistake in the middle of a word no longer stops autocorrect. When a word has a single digit between letters, such as "r3alistic", autocorrect reads the digit as the letter below it on the number row and fixes the word to "realistic". Backspace right after the fix restores what you typed. Words with digits at the start or end, or two digits together, such as "mp3", "covid19", and "4ever", stay as typed. A tap on the lower part of a number key in the middle of a word also types the letter below it.
 
 ## 1.16
 
