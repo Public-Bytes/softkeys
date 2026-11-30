@@ -1,5 +1,9 @@
 # Release notes
 
+## 1.17
+
+With the number row showing, a number typed by mistake in the middle of a word no longer stops autocorrect. When a word has a single digit between letters, such as "r3alistic", autocorrect reads the digit as the letter below it on the number row and fixes the word to "realistic". Backspace right after the fix restores what you typed. Words with digits at the start or end, or two digits together, such as "mp3", "covid19", and "4ever", stay as typed. A tap on the lower part of a number key in the middle of a word also types the letter below it.
+
 ## 1.16
 
 Emoji search works like the iPhone keyboard. The bar above the emoji is now a search field that reads Search Emoji. Tap it, and a row of matching emoji updates above the letter keys as you type, so you can tap one without leaving the search. × clears the search, and Cancel returns to the emoji. Search words must match the start of words in emoji names, whole words come first, and everyday words such as "car", "lol", "yes", and "party" find the emoji whose official names miss them.
