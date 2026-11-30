@@ -1418,7 +1418,29 @@ public class IosKeyboardService extends InputMethodService {
             // context rather than guessing a UTF-16 cursor position from pixel motion.
             before.setLength(0);refreshSuggestions();handler.removeCallbacks(readContext);handler.post(readContext);invalidate();
         }
-        private void commitTouch(Touch t){if(t.committed||t.held)return;t.committed=true;if(letter(t.key))typeLetter(t.upper?t.key.value.toUpperCase(Locale.US):t.key.value,t.x,t.y);else press(t.key.value);}
+        private void commitTouch(Touch t){
+            if(t.committed||t.held)return;t.committed=true;
+            if(letter(t.key)){typeLetter(t.upper?t.key.value.toUpperCase(Locale.US):t.key.value,t.x,t.y);return;}
+            // A tap on the lower part of a number key in the middle of a word is a letter
+            // that landed a little high, such as "3" for "e". Typing the letter below keeps
+            // the word whole, so autocorrect still sees it. A number tapped near its center,
+            // or at the start of a word, stays a number.
+            Key below=letterBelow(t.key);
+            if(below!=null&&!prefix().isEmpty()&&t.y>t.key.box.top+t.key.box.height()*.55f){
+                typeLetter(t.upper?below.value.toUpperCase(Locale.US):below.value,t.x,below.box.top+keyGapY);
+                return;
+            }
+            press(t.key.value);
+        }
+        /** The letter key under a number row key, such as "e" under "3", or null. */
+        private Key letterBelow(Key k){
+            if(k==null||numberRowOffset()==0||symbols||emoji||numeric||emojiSearching||k.value.length()!=1)return null;
+            int i="1234567890".indexOf(k.value);
+            if(i<0||k.box.top>suggestionH+searchH()+rowH/2)return null;
+            String letter=String.valueOf("qwertyuiop".charAt(i));
+            for(Key key:keys)if(key.value.equals(letter))return key;
+            return null;
+        }
         private void hold(Touch t,int id){
             // Held keys in the panel wait for an open recording to finish, like taps.
             if(dictationPanel&&dictation!=null)return;

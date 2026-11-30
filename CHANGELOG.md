@@ -1,5 +1,9 @@
 # Release notes
 
+## 1.17
+
+With the number row showing, a tap that lands on the lower part of a number key in the middle of a word now types the letter below it, such as "e" for "3". Before, the number split the word, and autocorrect could not fix it. A number tapped near its center, or at the start of a word, still types the number.
+
 ## 1.16
 
 Emoji search works like the iPhone keyboard. The bar above the emoji is now a search field that reads Search Emoji. Tap it, and a row of matching emoji updates above the letter keys as you type, so you can tap one without leaving the search. × clears the search, and Cancel returns to the emoji. Search words must match the start of words in emoji names, whole words come first, and everyday words such as "car", "lol", "yes", and "party" find the emoji whose official names miss them.
