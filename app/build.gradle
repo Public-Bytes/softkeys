@@ -95,7 +95,7 @@ android {
     namespace 'dev.softkeys.ios'
     compileSdk 36
     defaultConfig {
-        applicationId 'dev.softkeys.ios'; minSdk 26; targetSdk 35; versionCode 18; versionName '1.17'
+        applicationId 'dev.softkeys.ios'; minSdk 26; targetSdk 35; versionCode 19; versionName '1.18'
         externalNativeBuild { cmake { arguments "-DLLAMA_SOURCE_DIR=${llamaSource.absolutePath}", '-DANDROID_STL=c++_static'; targets 'softkeys-editor' } }
     }
     ndkVersion '29.0.14206865'

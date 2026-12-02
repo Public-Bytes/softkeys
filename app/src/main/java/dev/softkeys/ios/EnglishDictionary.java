@@ -66,6 +66,8 @@ public final class EnglishDictionary {
     private final Entry[][] byFirstKey = new Entry[26][];
     private volatile Entry[] userEntries = new Entry[0];
     private volatile Map<String, Entry> userExact = Collections.emptyMap();
+    /** Every taught word in lowercase, including words the list already has. They are never corrected. */
+    private volatile Set<String> kept = Collections.emptySet();
 
     // Costs are in natural log units, so they can be compared with the log of a word count.
     /** Assumed spread of a tap around the key center, as a fraction of a key. */
@@ -142,16 +144,22 @@ public final class EnglishDictionary {
         for (int i = 0; i < 26; i++) byFirstKey[i] = buckets.get(i).toArray(new Entry[0]);
     }
 
-    /** Replaces the words the user has taught the keyboard. They are never corrected and can be suggested. */
+    /**
+     * Replaces the words the user has taught the keyboard. They are never corrected and can be
+     * suggested. A taught word that the list already has, such as "att", is only protected
+     * from correction.
+     */
     public void setUserWords(Collection<String> words) {
         Map<String, Entry> map = new HashMap<>();
+        Set<String> keep = new HashSet<>();
         for (String word : words) {
             String lower = word.toLowerCase(Locale.US);
+            if (!word.isEmpty()) keep.add(lower);
             if (word.isEmpty() || exact.containsKey(lower)) continue;
             Entry entry = new Entry(word, USER_COUNT);
             if (!entry.plain.isEmpty() && entry.plain.length() <= 26) map.put(lower, entry);
         }
-        userExact = map; userEntries = map.values().toArray(new Entry[0]);
+        userExact = map; userEntries = map.values().toArray(new Entry[0]); kept = keep;
     }
     /** True when the word, written with its apostrophes, is in the word list or was taught by the user. */
     public boolean contains(String word) { String lower = word.toLowerCase(Locale.US); return exact.containsKey(lower) || userExact.containsKey(lower); }
@@ -206,6 +214,7 @@ public final class EnglishDictionary {
         if (taps != null && (layout == null || taps.length != n * 2)) taps = null;
         Entry same = exact.get(lower); boolean taught = false;
         if (same == null) { same = userExact.get(lower); taught = same != null; }
+        if (kept.contains(lower)) taught = true;
         // Capitals after the first letter mark an acronym or a name. Leave that text alone.
         boolean literal = typed.length() > 1 && !typed.substring(1).equals(typed.substring(1).toLowerCase(Locale.US));
 
