@@ -1,5 +1,9 @@
 # Release notes
 
+## 1.18
+
+Tapping your own spelling in the suggestion bar now always keeps it. Before, a word that the dictionary already lists as rare, such as "att", was never saved, so autocorrect kept changing it to the common "at" every time. Now the tap saves the word, and a saved word is never corrected.
+
 ## 1.17
 
 With the number row showing, a number typed by mistake in the middle of a word no longer stops autocorrect. When a word has a single digit between letters, such as "r3alistic", autocorrect reads the digit as the letter below it on the number row and fixes the word to "realistic". Backspace right after the fix restores what you typed. Words with digits at the start or end, or two digits together, such as "mp3", "covid19", and "4ever", stay as typed. A tap on the lower part of a number key in the middle of a word also types the letter below it.

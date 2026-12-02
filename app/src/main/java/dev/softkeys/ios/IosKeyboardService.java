@@ -261,7 +261,9 @@ public class IosKeyboardService extends InputMethodService {
      */
     private void keepWord(String word,boolean save){
         EnglishDictionary dict=dictionary;
-        if(dict==null||privateField||word.length()<2||word.length()>26||dict.contains(word))return;
+        // A word the dictionary already has is kept too, such as "att", which autocorrect
+        // otherwise reads as a typo of the more common "at".
+        if(dict==null||privateField||word.length()<2||word.length()>26)return;
         for(int i=0;i<word.length();i++){char c=word.charAt(i);if(!Character.isLetter(c)&&c!='\'')return;}
         String stored=word.substring(1).equals(word.substring(1).toLowerCase(Locale.US))?word.toLowerCase(Locale.US):word;
         if(save||!sessionWords.add(stored)){
